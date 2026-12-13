@@ -11,6 +11,10 @@ The format is based on Keep a Changelog and this project adheres to Semantic Ver
 
 - Widen the declared DSH range in `dsh.engines.dsh` from `>=0.1.1-rc.2 <0.3.0` to `>=0.1.1-rc.2 <0.5.0`, so the whole `0.4.x` line — including 0.4.0 itself — is declared as supported ahead of that release.
 
+### Fixed
+
+- Brighten the cut-context warning red so the severe state reads as a warning on both surfaces: the button glyph moves from `#b91c1c` to `#ef4444` (3.76:1 on white, 4.43:1 on the dark theme, where the old tone fell to 2.58:1), and the tooltip's cut line from `#f2a5a5` to `#ff8a80`. The amber states are untouched.
+
 ## [0.2.1] - 2026-11-26
 
 ### Added
