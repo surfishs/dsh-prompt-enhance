@@ -5,6 +5,8 @@ The format is based on Keep a Changelog and this project adheres to Semantic Ver
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-13
+
 ### Changed
 
 - Widen the declared DSH range in `dsh.engines.dsh` from `>=0.1.1-rc.2 <0.3.0` to `>=0.1.1-rc.2 <0.5.0`, so the whole `0.4.x` line — including 0.4.0 itself — is declared as supported ahead of that release.
@@ -446,4 +448,6 @@ Thanks to @heavenzhen999 for reporting the LAN-bound deployment failure and for 
 
 [0.2.1]: https://github.com/surfishs/dsh-prompt-enhance/compare/v0.2.0...v0.2.1
 
-[Unreleased]: https://github.com/surfishs/dsh-prompt-enhance/compare/v0.2.1...HEAD
+[0.2.2]: https://github.com/surfishs/dsh-prompt-enhance/compare/v0.2.1...v0.2.2
+
+[Unreleased]: https://github.com/surfishs/dsh-prompt-enhance/compare/v0.2.2...HEAD
