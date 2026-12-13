@@ -4,7 +4,7 @@ Thanks for helping improve dsh-prompt-enhance! This is a [DeepSeek Harness](http
 
 ## Setup
 
-Prerequisites: DSH `>= 0.1.1-rc.2 < 0.3.0` and Node `^22.19.0 || >=24.0.0` (the same table as the README). DSH itself is only needed for the local debug loop and the optional host-primitives check; the unit suites and the build run without it.
+Prerequisites: DSH `>= 0.1.1-rc.2 < 0.5.0` and Node `^22.19.0 || >=24.0.0` (the same table as the README). DSH itself is only needed for the local debug loop and the optional host-primitives check; the unit suites and the build run without it.
 
 Fork this repository on GitHub if you plan to send changes, then clone your fork — a clone of the upstream repository is read-only for you:
 

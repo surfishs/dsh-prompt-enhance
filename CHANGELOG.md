@@ -5,6 +5,10 @@ The format is based on Keep a Changelog and this project adheres to Semantic Ver
 
 ## [Unreleased]
 
+### Changed
+
+- Widen the declared DSH range in `dsh.engines.dsh` from `>=0.1.1-rc.2 <0.3.0` to `>=0.1.1-rc.2 <0.5.0`, so the whole `0.4.x` line — including 0.4.0 itself — is declared as supported ahead of that release.
+
 ## [0.2.1] - 2026-11-26
 
 ### Added

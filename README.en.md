@@ -54,7 +54,7 @@ What the plugin does is turn your draft into something executable — it fills i
 
 | Item | Requirement |
 |---|---|
-| DSH | `>= 0.1.1-rc.2 < 0.3.0`, verified on `0.2.2-rc.3` and `0.2.2-rc.5` |
+| DSH | `>= 0.1.1-rc.2 < 0.5.0`, verified on `0.2.2-rc.3` and `0.2.2-rc.5` |
 | Node (needed only for source builds) | `^22.19.0 \|\| >=24.0.0` |
 
 DSH versions outside this range are untested; the plugin may fail to load or misbehave.
