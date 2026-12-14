@@ -56,9 +56,20 @@ function attachmentCountOf(value: unknown): number | undefined {
  * @param stream - whether to answer with an SSE stream of incremental frames
  *   instead of one JSON envelope. Both modes share the whole admission path;
  *   only the response shape differs.
+ * @param admitted - the Peer the host admitted this request as, when its
+ *   webserver authorizes the route itself (see ./trust).
  */
-async function serveEnhance(ctx: Context, readConfig: () => Config, gate: AdmissionGate, pathname: string, req: IncomingMessage, res: ServerResponse, stream: boolean): Promise<void> {
-  const rejection = trustRejection(ctx, req, readConfig)
+async function serveEnhance(
+  ctx: Context,
+  readConfig: () => Config,
+  gate: AdmissionGate,
+  pathname: string,
+  req: IncomingMessage,
+  res: ServerResponse,
+  stream: boolean,
+  admitted?: unknown,
+): Promise<void> {
+  const rejection = trustRejection(ctx, req, readConfig, admitted)
   if (rejection !== undefined) {
     writeJson(res, rejection.status, {
       ok: false,
@@ -337,16 +348,24 @@ export function registerEnhanceRoute(ctx: Context, readConfig: () => Config, gat
       const dispose = webserver.register({
         kind: 'prefix',
         path: ENHANCE_PREFIX,
-        handler: (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+        // The whole prefix requires a live DSH session. It is the webserver's
+        // default, declared here so a host that changes that default cannot
+        // silently turn every route under this prefix into an anonymous one —
+        // the trust gate reads the admitted Peer to know the host authorized the
+        // request (see ./trust). Hosts older than the `auth` field ignore it.
+        auth: 'required',
+        // `admitted` is the Peer the host authorized this request as; absent on
+        // hosts that authorize no route on the plugin's behalf.
+        handler: (req: IncomingMessage, res: ServerResponse, admitted?: unknown): Promise<void> => {
           const pathname = new URL(req.url ?? '/', 'http://x').pathname
           // One read-only sibling under the same prefix: the settings page asks
           // what tiers the configured route declares. It shares the fence and
           // the per-mount lifetime, and never touches the admission gate.
-          if (pathname === REASONING_EFFORTS_ENDPOINT) return serveReasoningEfforts(ctx, req, res, readConfig)
+          if (pathname === REASONING_EFFORTS_ENDPOINT) return serveReasoningEfforts(ctx, req, res, readConfig, admitted)
           if (pathname === LLM_PROVIDERS_ENDPOINT || pathname === LLM_MODELS_ENDPOINT || pathname === LLM_ROUTE_CHECK_ENDPOINT) {
-            return serveCatalog(ctx, req, res, pathname, readConfig)
+            return serveCatalog(ctx, req, res, pathname, readConfig, admitted)
           }
-          return serveEnhance(ctx, readConfig, gate, pathname, req, res, pathname === ENHANCE_STREAM_ENDPOINT)
+          return serveEnhance(ctx, readConfig, gate, pathname, req, res, pathname === ENHANCE_STREAM_ENDPOINT, admitted)
         },
       })
       const disposed = typeof dispose === 'function' ? (dispose as () => void) : (): void => {}

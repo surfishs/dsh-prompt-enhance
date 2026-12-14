@@ -190,7 +190,7 @@ dsh plugin --profile <profile> remove @surfishs/dsh-prompt-enhance
 
 ## 安全
 
-- **默认仅本机可访问**：增强路由由本机 DSH 宿主提供，信任判断分两层。宿主提供连接校验（`ctx.connection.requestRejection`）时以宿主为准：`Host` 必须是回环或可信主机、`Sec-Fetch-Site` 非 cross-site、`Origin` 与 `Host` 同源，并校验浏览器会话；返回 401/403 即拒绝。宿主放行后，默认仍要求 socket 与 `Host` 回环；只有显式配置 `lanHosts` / `relayHosts` 且命中时才跳过这一步。宿主不提供该服务时退回插件栅栏并记录一次警告，此时按完整规则默认拒绝：缺 `Host`、`Sec-Fetch-Site: cross-site`、非 GET 请求缺 `Origin` 均被拒。宿主提供连接校验时，本机脚本直接调用需要 DSH 会话，否则会收到 401；调试请用 DSH 界面里发起的请求。
+- **默认仅本机可访问**：增强路由由本机 DSH 宿主提供，并以 `auth: 'required'` 注册，信任判断看宿主做到哪一步。0.2.2-rc.2 起的宿主（含 0.3.x）在进入 handler 之前自己完成准入——`Host` 必须是回环或可信主机、`Sec-Fetch-Site` 非 cross-site、`Origin` 与 `Host` 同源，并校验浏览器会话——并把准入的 Peer 交给 handler；插件据此不再重判这些请求头，只做结构性检查：socket 与 `Host` 回环、无代理头，未命中 `lanHosts` / `relayHosts` 时一律拒绝。不传 Peer 的旧宿主（0.1.1-rc.2 … 0.2.2-rc.1）改调 `ctx.connection.requestRejection`，返回 401/403 即拒绝。两者都没有时退回插件自带完整栅栏并记录一次警告，此时按完整规则默认拒绝：缺 `Host`、`Sec-Fetch-Site: cross-site`、非 GET 请求缺 `Origin` 均被拒。路由要求 DSH 会话，本机脚本直接调用会收到 401；调试请用 DSH 界面里发起的请求。
 - **白名单不是认证**：`lanHosts` / `relayHosts` 匹配的是 `Host` / `Origin`，这些头可以被能到达宿主的客户端伪造；`relayHosts` 还会允许 `X-Forwarded-For` / `Forwarded`。它们是显式风险开关，不能替代 DSH 会话；默认空、无通配符、精确 origin，并且必须保留宿主闸门。开启后的模型额度、草稿发送与网络暴露风险由用户承担。
 - **只接受 JSON 请求体**：缺 `Content-Type` 或不是 `application/json`（含 `+json` 后缀）的请求返回 415，挡掉表单式的简单跨站请求。
 - **不要经反向代理暴露**：默认情况下，代理会改写 `Host`、可能丢弃 `Origin`，插件看到的就不再是访客的真实来源；带 `X-Forwarded-For` / `Forwarded` 的请求会被直接拒绝。只有显式配置 `relayHosts` 并接受风险时，才允许对应的中继转发。

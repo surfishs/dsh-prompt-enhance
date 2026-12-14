@@ -20,7 +20,9 @@ const CONFIG = { ...DEFAULT_CONFIG }
 interface CapturedRoute {
   kind: string
   path: string
-  handler: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => Promise<void>
+  /** Webserver authentication policy this route declared. */
+  auth?: 'anonymous' | 'required' | 'deny'
+  handler: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, admitted?: unknown) => Promise<void>
 }
 
 /** Build a stub llm whose stream is replaced per test. */
@@ -145,13 +147,14 @@ function mount(
   config = CONFIG,
   selection: { provider: string; model: string } | null = { provider: 'zhipu', model: 'glm-5.3' },
   connection: unknown = hostGateStub(),
+  admitted?: unknown,
 ): Server {
   const { ctx, captured } = stubContext(llm, selection, connection)
   apply(ctx as never, config)
   const route = captured[0]
   if (route === undefined) throw new Error('route was not registered')
   const server = createServer((req, res) => {
-    void route.handler(req, res)
+    void route.handler(req, res, admitted)
   })
   return server
 }
@@ -402,6 +405,32 @@ describe('POST /dsh-prompt-enhance/enhance (real http)', () => {
         body: JSON.stringify({ text: '写' }),
       })
       expect(response.status).toBe(403)
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  })
+
+  it('admits an Origin-less POST the host admitted with a Peer (webserver-authorized host)', async () => {
+    // DSH 0.2.2-rc.2 and later authorize the route inside the webserver and hand
+    // the admitted Peer to the handler; that generation has no
+    // `requestRejection` left. The Peer — not the browser markers it already
+    // judged — is the signal, so the desktop bridge shape stays admitted.
+    const server = mount(
+      makeLlm(() => streamOf(['结果'], [{ type: 'finish', reason: { kind: 'stop' } }])),
+      CONFIG,
+      { provider: 'zhipu', model: 'glm-5.3' },
+      { admit: (): unknown => ({ peer: {} }) },
+      { peer: {} },
+    )
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    try {
+      const { port } = server.address() as AddressInfo
+      const response = await fetch(`http://127.0.0.1:${port}/dsh-prompt-enhance/enhance`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: '写' }),
+      })
+      expect(response.status).toBe(200)
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()))
     }
@@ -1147,6 +1176,15 @@ describe('POST /dsh-prompt-enhance/enhance-stream (real http, SSE)', () => {
 })
 
 describe('route registration', () => {
+  it('declares required authentication instead of inheriting whatever the host defaults to', () => {
+    // The trust gate reads the admitted Peer to know the host authorized the
+    // request, which only holds while this route is a `required` one. A host that
+    // changed its default must not be able to turn it anonymous silently.
+    const { ctx, captured } = stubContext(makeLlm(() => streamOf(['x'], [{ type: 'finish', reason: { kind: 'stop' } }])))
+    apply(ctx as never, CONFIG)
+    expect(captured[0]?.auth).toBe('required')
+  })
+
   it('registers one route — and one admission gate — per context', () => {
     // A second apply on the same context must not stack a second gate: two
     // gates would silently double the effective rate and concurrency limits.

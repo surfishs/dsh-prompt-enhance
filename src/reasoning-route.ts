@@ -28,9 +28,11 @@ function queryParam(url: URL, name: string): string | undefined {
  * @param req - the incoming request.
  * @param res - the outgoing response.
  * @param readConfig - current config reader for the explicit allowlists.
+ * @param admitted - the Peer the host admitted this request as, when its
+ *   webserver authorizes the route itself (see ./trust).
  */
-export async function serveReasoningEfforts(ctx: Context, req: IncomingMessage, res: ServerResponse, readConfig?: TrustConfigReader): Promise<void> {
-  const rejection = trustRejection(ctx, req, readConfig)
+export async function serveReasoningEfforts(ctx: Context, req: IncomingMessage, res: ServerResponse, readConfig?: TrustConfigReader, admitted?: unknown): Promise<void> {
+  const rejection = trustRejection(ctx, req, readConfig, admitted)
   if (rejection !== undefined) {
     writeJson(res, rejection.status, {
       ok: false,

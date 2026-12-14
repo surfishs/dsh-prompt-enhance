@@ -26,10 +26,12 @@ function requiredParam(url: URL, name: string): string | undefined {
  * @param res - the outgoing response.
  * @param pathname - the already-parsed request path.
  * @param readConfig - current config reader for the explicit allowlists.
+ * @param admitted - the Peer the host admitted this request as, when its
+ *   webserver authorizes the route itself (see ./trust).
  * @returns the response side effect.
  */
-export async function serveCatalog(ctx: Context, req: IncomingMessage, res: ServerResponse, pathname: string, readConfig?: TrustConfigReader): Promise<void> {
-  const rejection = trustRejection(ctx, req, readConfig)
+export async function serveCatalog(ctx: Context, req: IncomingMessage, res: ServerResponse, pathname: string, readConfig?: TrustConfigReader, admitted?: unknown): Promise<void> {
+  const rejection = trustRejection(ctx, req, readConfig, admitted)
   if (rejection !== undefined) {
     writeJson(res, rejection.status, {
       ok: false,

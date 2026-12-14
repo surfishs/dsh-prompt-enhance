@@ -1,25 +1,26 @@
 /**
  * Host trust gate shared by every route this plugin mounts.
  *
- * Two layers, in order:
+ * Three generations of the host's own admission, asked in this order:
  *
- * 1. `ctx.connection.requestRejection` — the host's own Host/Origin policy plus
- *    browser-session authentication, wherever the composition provides a
- *    Connection service. It is the gate the host applies to its own routes, so
- *    a plugin route that skips it is the odd one out.
- * 2. The plugin's own loopback fence ({@link isTrustedTransport} /
- *    {@link isTrustedRequest}) — kept as the structural second gate, and as the
- *    full gate on hosts without a Connection service.
+ * 1. The admitted Peer the host's webserver hands an authorized handler (DSH
+ *    0.2.2-rc.2 and later, including the whole 0.3.x line). The webserver
+ *    authorizes every route before its handler runs — `auth` defaults to
+ *    `required`, a refusal never reaches the handler, and the request that does
+ *    arrives with the Peer it was admitted as. That is the same gate guarding
+ *    the host's own `/api`, so re-judging the browser markers here would only
+ *    re-decide what it settled: its policy accepts an absent `Origin`, which is
+ *    exactly what a desktop shell's bridged fetch sends. Only the structural
+ *    half ({@link isTrustedTransport}) still runs.
+ * 2. `ctx.connection.requestRejection` (DSH 0.1.1-rc.2 … 0.2.2-rc.1) — the
+ *    host's own Host/Origin policy plus browser-session authentication, called
+ *    directly because those generations admit no route on the plugin's behalf.
+ * 3. Neither: the plugin's own loopback fence ({@link isTrustedTransport} /
+ *    {@link isTrustedRequest}) is the full gate, browser-shaped default-deny
+ *    rules included, because nothing else checks them.
  *
- * Which half of the fence runs depends on whether the host gate answered:
- *
- * - **Host gate present and allowing** — the browser-shaped checks belong to it.
- *   A desktop shell's bridged fetch carries no `Origin` and no `Sec-Fetch-*` at
- *   all, so re-judging those headers here would reject a request the host just
- *   admitted. Only the structural half (loopback socket, loopback Host, no
- *   proxy headers) still runs.
- * - **No Connection service** — the full fence runs, including the
- *   browser-shaped default-deny rules, because nothing else checks them.
+ * The browser-shaped half therefore belongs to whichever host generation
+ * checked it, and runs here only when none did.
  * @module dsh-prompt-enhance/trust
  */
 
@@ -92,16 +93,29 @@ function allowlisted(req: IncomingMessage, readConfig: TrustConfigReader | undef
 /**
  * Decide whether one request may reach a host route.
  *
- * The host gate runs first. The explicit allowlists are consulted only after it
- * admits the request; they can never bypass a 401/403 from the host, and they
- * are ignored entirely on hosts without a Connection service.
+ * The host's admission runs first, in whichever generation provides it, and the
+ * explicit allowlists are consulted only after it admits the request. They can
+ * never bypass a 401/403 from the host, and they are ignored entirely on hosts
+ * that admit nothing.
  * @param ctx - registrant context; `connection` is read lazily, so a host that
  *   mounts the service later is picked up without a re-apply.
  * @param req - the incoming request.
  * @param readConfig - current config reader, when the route has one.
+ * @param admitted - the Peer the host admitted this request as, when it admits
+ *   routes itself. Only its presence is read: the question answered here is
+ *   "did the host's gate already run?", never "who is this?". Typed `unknown`
+ *   so the plugin keeps no dependency on the Peer package.
  * @returns a refusal with its stable code, or undefined to continue into the route.
  */
-export function trustRejection(ctx: Context, req: IncomingMessage, readConfig?: TrustConfigReader): TrustRejection | undefined {
+export function trustRejection(ctx: Context, req: IncomingMessage, readConfig?: TrustConfigReader, admitted?: unknown): TrustRejection | undefined {
+  // Generation 1: the host's webserver admitted this request and handed over the
+  // Peer. Its Host/Origin policy and browser login already ran — refusing here on
+  // a missing `Origin` (or a cross-site marker it evidently tolerated) rejects a
+  // request the host just allowed, which is how this route broke on 0.3.x.
+  if (admitted !== undefined) {
+    if (allowlisted(req, readConfig)) return undefined
+    return isTrustedTransport(req) ? undefined : LOOPBACK_ONLY
+  }
   const connection = ctx.get('connection' as never) as unknown as ConnectionFace | null | undefined
   if (connection !== undefined && connection !== null && typeof connection.requestRejection === 'function') {
     const rejection = connection.requestRejection({ headers: req.headers })
@@ -112,9 +126,16 @@ export function trustRejection(ctx: Context, req: IncomingMessage, readConfig?: 
   }
   if (!warnedFallback) {
     warnedFallback = true
-    // Not console-silent: a host without Connection is a configuration the
-    // operator should be able to see in the host log, and one line is enough.
-    console.warn('[dsh-prompt-enhance] ctx.connection is unavailable; route trust falls back to the loopback fence')
+    // Not console-silent: either state is a configuration the operator should be
+    // able to see in the host log, and one line each per process is enough.
+    // They are told apart because the fix differs: a host without Connection is
+    // old, while a host that has it (or admits routes on its own) but handed
+    // nothing to this handler lost the signal the route now depends on.
+    console.warn(
+      connection === undefined || connection === null
+        ? '[dsh-prompt-enhance] ctx.connection is unavailable; route trust falls back to the loopback fence'
+        : '[dsh-prompt-enhance] the host admitted this request without a Peer and exposes no requestRejection; route trust falls back to the full loopback fence',
+    )
   }
   if (!isTrustedTransport(req)) return LOOPBACK_ONLY
   return isTrustedRequest(req) ? undefined : { status: 403, code: 'forbidden', message: 'forbidden: untrusted request' }

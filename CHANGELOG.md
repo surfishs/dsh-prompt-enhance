@@ -5,6 +5,14 @@ The format is based on Keep a Changelog and this project adheres to Semantic Ver
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-14
+
+### Fixed
+
+- Restore the enhancement on DSH 0.3.x, where every request under the plugin prefix was refused with `HTTP 403 forbidden: untrusted request` and nothing was rewritten. 0.3.0 removed `connection.requestRejection`, so the route fell through to the plugin's own fence — and that fence re-judged browser markers (`Origin`, `Sec-Fetch-Site`) the host had already settled, refusing the `Origin`-less fetch a desktop shell sends. The gate now reads the admitted Peer the webserver hands an authorized handler (DSH 0.2.2-rc.2 and later), keeps `requestRejection` for 0.1.1-rc.2 … 0.2.2-rc.1, and leaves the full fence only for hosts that admit nothing themselves. The structural half (loopback socket, loopback `Host`, no proxy headers) and the `lanHosts` / `relayHosts` allowlists still apply, so the security posture is unchanged.
+- Declare `auth: 'required'` on the route instead of inheriting the host's default, so the admission the fix depends on cannot be lost to a future default change.
+- Report a host admission refusal (plain-text `401` / `403`) as `unauthorized` / `forbidden` instead of `internal`: a signed-out user was told to check the DSH logs rather than to sign in.
+
 ## [0.2.2] - 2026-12-13
 
 ### Changed
@@ -454,4 +462,6 @@ Thanks to @heavenzhen999 for reporting the LAN-bound deployment failure and for 
 
 [0.2.2]: https://github.com/surfishs/dsh-prompt-enhance/compare/v0.2.1...v0.2.2
 
-[Unreleased]: https://github.com/surfishs/dsh-prompt-enhance/compare/v0.2.2...HEAD
+[0.2.3]: https://github.com/surfishs/dsh-prompt-enhance/compare/v0.2.2...v0.2.3
+
+[Unreleased]: https://github.com/surfishs/dsh-prompt-enhance/compare/v0.2.3...HEAD

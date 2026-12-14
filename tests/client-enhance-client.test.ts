@@ -220,3 +220,18 @@ describe('result narrowing keeps the contract checks', () => {
     expect(result.checks).toBeUndefined()
   })
 })
+
+describe('host admission refusals that carry no envelope', () => {
+  // From DSH 0.2.2-rc.2 on the host's own gate answers before this route runs,
+  // and it replies in plain text. Reading that as `internal` sent a signed-out
+  // user to the DSH logs instead of to the sign-in step.
+  it('reads a bare 401 as unauthorized', async () => {
+    stubFetch(() => new Response('unauthorized', { status: 401 }))
+    await expect(requestEnhance({ text: '写个爬虫' })).rejects.toMatchObject({ detail: { code: 'unauthorized' } })
+  })
+
+  it('reads a bare 403 as forbidden on the streaming path too', async () => {
+    stubFetch(() => new Response('forbidden', { status: 403 }))
+    await expect(requestEnhanceStream({ text: '写个爬虫' }, { onDelta: (): void => {} })).rejects.toMatchObject({ detail: { code: 'forbidden' } })
+  })
+})

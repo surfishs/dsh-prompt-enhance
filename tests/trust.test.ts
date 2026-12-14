@@ -111,4 +111,37 @@ describe('trustRejection', () => {
       code: 'loopback-only',
     })
   })
+
+  describe('a Peer the host admitted', () => {
+    /** Any live Peer: the gate reads its presence, never its content. */
+    const peer = { peer: true }
+
+    it('admits a loopback request with no Origin (the desktop bridge shape)', () => {
+      // Regression: DSH 0.3.0 removed `requestRejection`, so this route fell back
+      // to the browser-shaped rules and refused a request its own host had just
+      // admitted. The Peer says the host's gate already ran.
+      expect(trustRejection(ctxOf(undefined), req({ host: '127.0.0.1:3080' }), undefined, peer)).toBeUndefined()
+    })
+
+    it('stops re-judging the browser markers the host accepted', () => {
+      const headers = { host: '127.0.0.1:3080', origin: 'http://127.0.0.1:9', 'sec-fetch-site': 'cross-site' }
+      expect(trustRejection(ctxOf(allows), req(headers), undefined, peer)).toBeUndefined()
+    })
+
+    it('keeps the structural fence, so a non-loopback Host still needs the allowlist', () => {
+      expect(trustRejection(ctxOf(allows), req({ host: '192.168.1.7:3080' }, '192.168.1.7'), undefined, peer)).toMatchObject({
+        status: 403,
+        code: 'loopback-only',
+      })
+      expect(trustRejection(ctxOf(allows), req({ host: '127.0.0.1:3080', 'x-forwarded-for': '192.168.1.7' }), undefined, peer)).toMatchObject({
+        status: 403,
+        code: 'loopback-only',
+      })
+    })
+
+    it('still honours a configured relay origin', () => {
+      const readConfig = (): { lanHosts: string; relayHosts: string } => ({ lanHosts: '', relayHosts: 'https://relay.example.com' })
+      expect(trustRejection(ctxOf(allows), req({ host: 'relay.example.com', origin: 'https://relay.example.com', 'x-forwarded-for': '10.0.0.2' }), readConfig, peer)).toBeUndefined()
+    })
+  })
 })

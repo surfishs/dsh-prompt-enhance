@@ -200,13 +200,30 @@ function parseResult(value: unknown): EnhanceResult {
   throw new EnhanceClientError({ code: 'internal', params: { reason: 'malformed' } })
 }
 
+/**
+ * The code a bare HTTP status stands for, when the body carries no envelope.
+ *
+ * From DSH 0.2.2-rc.2 on, the host's own admission answers before this route
+ * runs, and it replies with plain text (`unauthorized` / `forbidden`). Reading
+ * that as `internal` told a signed-out user to check the DSH logs instead of
+ * signing in; this route's own refusals always carry the JSON envelope, so a
+ * non-envelope 401/403 is the host speaking.
+ * @param status - the refused response's status.
+ * @returns the code to render, or undefined when the status names nothing specific.
+ */
+function statusCodeOf(status: number): EnhanceErrorCode | undefined {
+  if (status === 401) return 'unauthorized'
+  if (status === 403) return 'forbidden'
+  return undefined
+}
+
 /** Read and validate the response envelope. */
 async function readEnvelope(response: Response): Promise<EnhanceResult> {
   let parsed: unknown
   try {
     parsed = await response.json()
   } catch {
-    throw new EnhanceClientError({ code: 'internal', params: { reason: 'malformed' } })
+    throw new EnhanceClientError({ code: statusCodeOf(response.status) ?? 'internal', params: { reason: 'malformed', status: response.status } })
   }
   const envelope = parsed as { ok?: unknown; value?: EnhanceResult; error?: EnhanceError } | null
   if (envelope !== null && typeof envelope === 'object' && envelope.ok === true) {
@@ -215,7 +232,7 @@ async function readEnvelope(response: Response): Promise<EnhanceResult> {
   if (envelope !== null && typeof envelope === 'object' && envelope.error !== undefined) {
     throw new EnhanceClientError(parseError(envelope.error))
   }
-  throw new EnhanceClientError({ code: 'internal', params: { reason: 'malformed', status: response.status } })
+  throw new EnhanceClientError({ code: statusCodeOf(response.status) ?? 'internal', params: { reason: 'malformed', status: response.status } })
 }
 
 /**
@@ -239,7 +256,7 @@ async function rejectionOf(response: Response): Promise<EnhanceClientError> {
   } catch {
     // Not the JSON envelope (proxy error page, empty body): fall through.
   }
-  return new EnhanceClientError({ code: 'internal', params: { reason: 'refused', status: response.status } })
+  return new EnhanceClientError({ code: statusCodeOf(response.status) ?? 'internal', params: { reason: 'refused', status: response.status } })
 }
 
 /** One SSE frame: the event name line and the `data:` payload line. */
