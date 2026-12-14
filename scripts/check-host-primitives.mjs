@@ -206,7 +206,12 @@ console.log(`shell : ${asarPath}`)
 console.log(`bundle: ${bundleEntry.path} (${bundleEntry.size} B)`)
 console.log(`wanted: ${SPECIFIER}, ${symbols.join(', ')}`)
 
-/** Name the refusal, since which artifact was searched decides what to fix. */
+/**
+ * Name the refusal, since which artifact was searched decides what to fix.
+ * @param {string[]} missing - the names the artifact no longer exposes.
+ * @param {string} where - the artifact that was read, as a path.
+ * @returns {never} never returns; the process exits.
+ */
 function failed(missing, where) {
   console.error(`\nFAIL: ${where} no longer exposes: ${missing.join(', ')}`)
   console.error('The unit-test double still passes, so this is exactly the drift this check exists for.')
@@ -226,12 +231,14 @@ if (missing.length === 0) {
 // only the first entry that exists, because preferring a source barrel after the
 // built module dropped a name would hide exactly the drift this looks for.
 const splitEntry = PRIMITIVES_ENTRIES.map((pattern) => archive.files.find((entry) => pattern.test(entry.path))).find((entry) => entry !== undefined)
-if (splitEntry === undefined) failed(missing, `the installed shell bundle (${bundleEntry.path})`)
+if (splitEntry !== undefined) {
+  const primitives = await readAsarFile(asarPath, archive.baseOffset, splitEntry)
+  console.log(`split : ${splitEntry.path} (${splitEntry.size} B) — this shell serves client packages as their own modules`)
+  const splitMissing = wanted.filter((needle) => !primitives.includes(needle))
+  if (splitMissing.length > 0) failed(splitMissing, splitEntry.path)
 
-const primitives = await readAsarFile(asarPath, archive.baseOffset, splitEntry)
-console.log(`split : ${splitEntry.path} (${splitEntry.size} B) — this shell serves client packages as their own modules`)
-const splitMissing = wanted.filter((needle) => !primitives.includes(needle))
-if (splitMissing.length > 0) failed(splitMissing, splitEntry.path)
+  console.log(`\nPASS: all ${symbols.length} imported primitives are still exported by ${splitEntry.path}`)
+  process.exit(0)
+}
 
-console.log(`\nPASS: all ${symbols.length} imported primitives are still exported by ${splitEntry.path}`)
-process.exit(0)
+failed(missing, `the installed shell bundle (${bundleEntry.path})`)
