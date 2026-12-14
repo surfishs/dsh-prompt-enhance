@@ -8,6 +8,14 @@
  * of them would leave every test green and break the real pages — this check
  * reads the SHIPPED shell bundle and asserts the export names are still there.
  *
+ * Two layouts are read, because 0.3.x changed this: up to 0.2.x every client
+ * plugin module, the primitives included, was inlined into the shell's single
+ * `dsh-web-frontend/dist/assets/index-*.js`; from 0.3.x that bundle carries the
+ * app shell only (about 0.45 MB instead of megabytes) and each client package is
+ * served as its own module out of the asar. When the shell bundle no longer
+ * mentions the specifier at all, the check reads the primitives package's own
+ * client entry instead of calling every symbol missing.
+ *
  * Scope, deliberately: presence of the module specifier and of every value import
  * this plugin makes. It cannot see a behaviour change behind an unchanged name,
  * and it cannot see per-export shapes; those need a real browser run.
@@ -36,6 +44,12 @@ const CLIENT_DIR = join(ROOT, 'src', 'client')
 
 /** The compiled shell frontend, wherever the packager put it. */
 const FRONTEND_BUNDLE = /dsh-web-frontend\/dist\/assets\/index-[^/]+\.js$/
+
+/**
+ * The primitives package's own client entry, in preference order: the built
+ * module a 0.3.x host actually serves, then the source barrel it is built from.
+ */
+const PRIMITIVES_ENTRIES = [/@deepseek-ai\/dsh-client-ui-primitives\/lib\/client\.js$/, /@deepseek-ai\/dsh-client-ui-primitives\/src\/client\/index\.ts$/]
 
 /**
  * One file entry inside the asar archive.
@@ -192,13 +206,32 @@ console.log(`shell : ${asarPath}`)
 console.log(`bundle: ${bundleEntry.path} (${bundleEntry.size} B)`)
 console.log(`wanted: ${SPECIFIER}, ${symbols.join(', ')}`)
 
-const missing = [SPECIFIER, ...symbols].filter((needle) => !bundle.includes(needle))
-if (missing.length > 0) {
-  console.error(`\nFAIL: the installed shell no longer exposes: ${missing.join(', ')}`)
+/** Name the refusal, since which artifact was searched decides what to fix. */
+function failed(missing, where) {
+  console.error(`\nFAIL: ${where} no longer exposes: ${missing.join(', ')}`)
   console.error('The unit-test double still passes, so this is exactly the drift this check exists for.')
   console.error('Fix the import (or the double) before shipping against this shell version.')
   process.exit(1)
 }
 
-console.log(`\nPASS: all ${symbols.length} imported primitives are still exported by the installed shell`)
+const wanted = [SPECIFIER, ...symbols]
+const missing = wanted.filter((needle) => !bundle.includes(needle))
+if (missing.length === 0) {
+  console.log(`\nPASS: all ${symbols.length} imported primitives are still exported by the installed shell`)
+  process.exit(0)
+}
+
+// 0.3.x: the shell bundle holds the app shell only, so the specifier's absence
+// there says nothing about drift. Read the module the host serves instead — but
+// only the first entry that exists, because preferring a source barrel after the
+// built module dropped a name would hide exactly the drift this looks for.
+const splitEntry = PRIMITIVES_ENTRIES.map((pattern) => archive.files.find((entry) => pattern.test(entry.path))).find((entry) => entry !== undefined)
+if (splitEntry === undefined) failed(missing, `the installed shell bundle (${bundleEntry.path})`)
+
+const primitives = await readAsarFile(asarPath, archive.baseOffset, splitEntry)
+console.log(`split : ${splitEntry.path} (${splitEntry.size} B) — this shell serves client packages as their own modules`)
+const splitMissing = wanted.filter((needle) => !primitives.includes(needle))
+if (splitMissing.length > 0) failed(splitMissing, splitEntry.path)
+
+console.log(`\nPASS: all ${symbols.length} imported primitives are still exported by ${splitEntry.path}`)
 process.exit(0)
